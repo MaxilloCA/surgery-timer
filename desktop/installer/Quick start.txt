@@ -5,18 +5,22 @@ and a stopwatch icon beside the Windows clock (possibly under the up arrow).
 Right-click the timer or tray icon for controls, history, size, and Quit.
 
 KEYBOARD SHORTCUTS (work while another desktop app is active)
-Ctrl + Alt + End: Start surgery
-Ctrl + Alt + Down: Stop surgery and start turnover
-Ctrl + Alt + Page Down: End the day
+Ctrl + Alt + 1: Start surgery
+Ctrl + Alt + 2: Stop surgery and start turnover
+Ctrl + Alt + 3: End the day
+(Ctrl + Alt + End / Down / Page Down also work.)
 
 When choosing an anesthesiologist:
-Ctrl + Shift + Alt + Up / Down: Previous / next name
-Ctrl + Shift + Alt + Enter: Confirm selection and start surgery
+Up / Down (or Ctrl + Alt + Up / Down): Previous / next name
+Enter (or Ctrl + Alt + Enter): Confirm selection and start surgery
 
 Original Ctrl + Shift + Alt + 1 / 2 / 3 shortcuts also work.
 
 SIZE
-Right-click > Size > Small (120 x 80) or Large (420 x 280).
+Right-click > Size > Small (120 x 80), Large (420 x 280) or Extra large (630 x 420).
+
+After Start begins the next surgery, the previous turnover time stays shown
+as LAST TURNOVER.
 
 SURGERY-ONLY DISPLAY
 Right-click > Show turnover timer. This starts checked. Uncheck it to show only

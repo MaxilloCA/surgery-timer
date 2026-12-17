@@ -18,8 +18,11 @@ namespace SurgeryTimer {
   readonly List<int> registered=new List<int>();
   readonly bool sharedDown;
   internal int RegisteredShortcutCount {get{return registered.Count;}}
-  readonly Label shortcutHint=new Label {AutoSize=false,Location=new Point(12,70),Size=new Size(305,38),Text="Ctrl+Shift+Alt + Up / Down to choose\nCtrl+Shift+Alt + Enter to start"};
-  static uint PickerKey(int id) {return id==4?0x26u:id==5?0x28u:0x0Du;}
+  readonly Label shortcutHint=new Label {AutoSize=false,Location=new Point(12,70),Size=new Size(305,38),Text="Up/Down or Ctrl+Alt+Up/Down: choose\nEnter or Ctrl+Alt+Enter: start"};
+  static uint PickerKey(int id) {return id==4 || id==16?0x26u:id==5 || id==18?0x28u:0x0Du;}
+  static uint PickerModifiers(int id) {return id>=16?0x4000u|1|2:0x4000u|1|2|4;}
+  static int MapPickerId(int id) {return id==16?4:id==18?5:id==17?6:id;}
+  static string PickerName(int id) {return (id>=16?"Ctrl+Alt+":"Ctrl+Shift+Alt+")+(id==4 || id==16?"Up":id==5 || id==18?"Down":"Enter");}
   readonly ComboBox field=new ComboBox {DropDownStyle=ComboBoxStyle.DropDownList};
   readonly Button start=new Button {Text="Start surgery",Location=new Point(120,116),Size=new Size(100,28),Enabled=false};
   public string AnesthetistName {get{return field.SelectedItem as string ?? String.Empty;}}
@@ -39,7 +42,7 @@ namespace SurgeryTimer {
   }
   protected override void OnHandleCreated(EventArgs e) {
    base.OnHandleCreated(e);var failures=new List<string>();
-   for(int id=4;id<=6;id++){if(id==5 && sharedDown)continue;if(RegisterHotKey(Handle,id,0x4000|1|2|4,PickerKey(id)))registered.Add(id);else failures.Add("Ctrl+Shift+Alt+"+(id==4?"Up":id==5?"Down":"Enter")+" (Windows error "+Marshal.GetLastWin32Error()+")");}
+   foreach(int id in new[]{4,5,6,16,17,18}){if((id==5 || id==18) && sharedDown)continue;if(RegisterHotKey(Handle,id,PickerModifiers(id),PickerKey(id)))registered.Add(id);else failures.Add(PickerName(id)+" (Windows error "+Marshal.GetLastWin32Error()+")");}
    if(failures.Count>0){shortcutHint.Text="Unavailable: "+String.Join(", ",failures)+". Use mouse or focused arrow keys / Enter.";shortcutHint.ForeColor=Color.DarkRed;shortcutHint.Size=new Size(305,66);ClientSize=new Size(330,186);foreach(Control c in Controls)if(c is Button)c.Top=144;}
   }
   protected override void OnHandleDestroyed(EventArgs e) {foreach(int id in registered)UnregisterHotKey(Handle,id);registered.Clear();base.OnHandleDestroyed(e);}
@@ -48,7 +51,12 @@ namespace SurgeryTimer {
    else if(id==6 && field.SelectedIndex>=0){field.DroppedDown=false;start.PerformClick();}
   }
   internal void HandleSharedDown() {PickerAction(5);}
-  protected override void WndProc(ref Message m) {if(m.Msg==0x0312 && m.WParam.ToInt32()>=4 && m.WParam.ToInt32()<=6){PickerAction(m.WParam.ToInt32());return;}base.WndProc(ref m);}
+  protected override void OnShown(EventArgs e) {base.OnShown(e);Activate();field.Focus();}
+  protected override bool ProcessCmdKey(ref Message msg,Keys keyData) {
+   if(keyData==Keys.Up || keyData==Keys.Down){PickerAction(keyData==Keys.Up?4:5);return true;}
+   return base.ProcessCmdKey(ref msg,keyData);
+  }
+  protected override void WndProc(ref Message m) {if(m.Msg==0x0312){int id=m.WParam.ToInt32();if((id>=4 && id<=6) || (id>=16 && id<=18)){PickerAction(MapPickerId(id));return;}}base.WndProc(ref m);}
   public static void VerifyPicker() {
    using(var dialog=new NameDialog()) {
     Tests.Check(dialog.field.DropDownStyle==ComboBoxStyle.DropDownList,"picker rejects typed names");
@@ -70,6 +78,9 @@ namespace SurgeryTimer {
     dialog.field.SelectedIndex=-1;dialog.PickerAction(4);Tests.Check(dialog.field.SelectedIndex==17,"global Up from no selection chooses last");
     dialog.PickerAction(5);Tests.Check(dialog.field.SelectedIndex==17,"global Down clamps last");
     dialog.PickerAction(4);Tests.Check(dialog.field.SelectedIndex==16,"global Up moves previous");
+    var key=new Message();dialog.field.SelectedIndex=-1;Tests.Check(dialog.ProcessCmdKey(ref key,Keys.Down) && dialog.field.SelectedIndex==0,"plain Down selects first");
+    Tests.Check(dialog.ProcessCmdKey(ref key,Keys.Down) && dialog.field.SelectedIndex==1,"plain Down advances");
+    Tests.Check(dialog.ProcessCmdKey(ref key,Keys.Up) && dialog.field.SelectedIndex==0,"plain Up returns previous");
    }
   }
   public static bool VerifyGlobalPicker() {
@@ -78,18 +89,20 @@ namespace SurgeryTimer {
    using(var focus=new Form {Text="OR Timer isolated shortcut test",Size=new Size(260,100),StartPosition=FormStartPosition.CenterScreen}) {
     focus.Show();
     using(var dialog=new NameDialog()) {
-     dialog.Show();Application.DoEvents();Tests.Check(dialog.registered.Count==3,"all three picker global shortcuts registered");
+     dialog.Show();Application.DoEvents();Tests.Check(dialog.registered.Count==6,"all six picker global shortcuts registered");
      focus.Activate();Application.DoEvents();
      IntPtr foreground=GetForegroundWindow();foregroundVerified=foreground!=IntPtr.Zero;Tests.Check(foreground!=dialog.Handle,"picker is not the foreground window");
      SendMessage(dialog.Handle,0x0312,new IntPtr(6),IntPtr.Zero);Tests.Check(dialog.Visible && dialog.DialogResult!=DialogResult.OK,"background Enter with no selection does not start");
      SendMessage(dialog.Handle,0x0312,new IntPtr(5),IntPtr.Zero);Tests.Check(dialog.AnesthetistName==".surgi - Dr. Chan","background global Down selects first");
      SendMessage(dialog.Handle,0x0312,new IntPtr(5),IntPtr.Zero);Tests.Check(dialog.AnesthetistName==".surgi - Dr. Taylor","background global Down advances");
      SendMessage(dialog.Handle,0x0312,new IntPtr(4),IntPtr.Zero);Tests.Check(dialog.AnesthetistName==".surgi - Dr. Chan","background global Up returns previous");
+     SendMessage(dialog.Handle,0x0312,new IntPtr(18),IntPtr.Zero);Tests.Check(dialog.AnesthetistName==".surgi - Dr. Taylor","background Ctrl+Alt+Down advances");
+     SendMessage(dialog.Handle,0x0312,new IntPtr(16),IntPtr.Zero);Tests.Check(dialog.AnesthetistName==".surgi - Dr. Chan","background Ctrl+Alt+Up returns previous");
      if(foregroundVerified)Tests.Check(GetForegroundWindow()==foreground,"navigation does not require or steal focus");
-     SendMessage(dialog.Handle,0x0312,new IntPtr(6),IntPtr.Zero);Tests.Check(dialog.DialogResult==DialogResult.OK,"background global Enter confirms selection");
+     SendMessage(dialog.Handle,0x0312,new IntPtr(17),IntPtr.Zero);Tests.Check(dialog.DialogResult==DialogResult.OK,"background Ctrl+Alt+Enter confirms selection");
     }
     var released=new List<int>();
-    try {for(int id=4;id<=6;id++){Tests.Check(RegisterHotKey(focus.Handle,id,0x4000|1|2|4,PickerKey(id)),"picker shortcut released after close");released.Add(id);}}
+    try {foreach(int id in new[]{4,5,6,16,17,18}){Tests.Check(RegisterHotKey(focus.Handle,id,PickerModifiers(id),PickerKey(id)),"picker shortcut released after close");released.Add(id);}}
     finally {foreach(int id in released)UnregisterHotKey(focus.Handle,id);focus.Close();}
    }
    return foregroundVerified;
